@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyVibe - Reprodutor de Música Local</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --primary-dark: #0f0f0f;
+            --secondary-dark: #1a1a1a;
+            --tertiary-dark: #2d2d2d;
+            --accent-purple: #7c3aed;
+            --accent-green: #10b981;
+            --neon-green: #00ff88;
+            --text-primary: #ffffff;
+            --text-secondary: #b3b3b3;
+            --border-color: #404040;
+            --transition-speed: 0.3s;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: var(--primary-dark);
+            font-family: 'Poppins', 'Inter', sans-serif;
+            color: var(--text-primary);
+        }
+
+        body {
+            display: flex;
+            position: relative;
+            overflow-y: auto;
+        }
+
+        body.fullscreen {
+            overflow: hidden;
+        }
+
+        /* Vídeo de Fundo */
+        #video-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            object-fit: cover;
+            opacity: 0.7;
+        }
+
+        /* Fundo 3D com Canvas (Partículas por cima do vídeo) */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background: transparent;
+            pointer-events: none;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* Container Principal */
+        .app-container {
+            display: flex;
+            width: 100%;
+            min-height: 100vh;
+            position: relative;
+            z-index: 2;
+        }
+
+        body.fullscreen .app-container {
+            min-height: 100vh;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Barra Lateral */
+        .sidebar {
+            width: 280px;
+            background: var(--secondary-dark);
+            border-right: 1px solid var(--border-color);
+            padding: 24px 16px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: inset -1px 0 0 var(--border-color);
+            animation: slideInLeft 0.5s ease-out;
+            position: relative;
+            z-index: 2;
+            flex-shrink: 0;
+            transition: transform 0.3s ease, width 0.3s ease;
+        }
+
+        .sidebar.hidden {
+            transform: translateX(-100%);
+            width: 0;
+            padding: 0;
+            border-right: none;
+        }
+
+        @keyframes slideInLeft {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Botão Toggle Sidebar */
+        .toggle-sidebar-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            width: 40px;
+            height: 40px;
+            background: var(--accent-purple);
+            border: none;
+            border-radius: 8px;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            transition: all var(--transition-speed) ease;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
+        }
+
+        .toggle-sidebar-btn:hover {
+            background: var(--accent-green);
+            transform: scale(1.1);
+            box-shadow: 0 6px 16px rgba(16, 185, 129, 0.5);
+        }
+
+        .toggle-sidebar-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Botão Fullscreen */
+        .fullscreen-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: var(--accent-purple);
+            border: none;
+            border-radius: 8px;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            transition: all var(--transition-speed) ease;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
+        }
+
+        .fullscreen-btn:hover {
+            background: var(--neon-green);
+            transform: scale(1.1);
+            box-shadow: 0 6px 16px rgba(0, 255, 136, 0.5);
+        }
+
+        .fullscreen-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Botão para Video Flutuante */
+        .floating-video-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 50px;
+            height: 50px;
+            background: var(--accent-green);
+            border: none;
+            border-radius: 50%;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            transition: all var(--transition-speed) ease;
+            box-shadow: 0 4px 16px rgba(16, 185, 129, 0.5);
+        }
+
+        .floating-video-btn:hover {
+            background: var(--neon-green);
+            transform: scale(1.15);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.7);
+        }
+
+        .floating-video-btn:active {
+            transform: scale(0.9);
+        }
+
+        body.fullscreen .toggle-sidebar-btn,
+        body.fullscreen .floating-video-btn {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .logo {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 32px;
+            background: linear-gradient(135deg, var(--accent-purple), var(--neon-green));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .playlists-section {
+            flex: 1;
+        }
+
+        .playlists-title {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            letter-spacing: 1px;
+        }
+
+        .playlist-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .playlist-item {
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all var(--transition-speed) ease;
+            background: transparent;
+            border: 1px solid transparent;
+            font-size: 14px;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .playlist-item:hover {
+            background: var(--tertiary-dark);
+            color: var(--text-primary);
+            transform: translateX(4px);
+        }
+
+        .playlist-item.active {
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-purple));
+            color: var(--text-primary);
+            border: 1px solid var(--neon-green);
+            box-shadow: 0 0 12px rgba(7, 255, 136, 0.3);
+        }
+
+        .delete-playlist {
+            background: none;
+            border: none;
+            color: inherit;
+            cursor: pointer;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity var(--transition-speed);
+        }
+
+        .playlist-item:hover .delete-playlist {
+            opacity: 1;
+        }
+
+        .add-playlist-btn {
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: var(--accent-purple);
+            border: 1px solid var(--accent-purple);
+            border-radius: 8px;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all var(--transition-speed) ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .add-playlist-btn:hover {
+            background: transparent;
+            box-shadow: 0 0 16px rgba(124, 58, 237, 0.5);
+            transform: scale(1.02);
+        }
+
+        /* Área Principal */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            position: relative;
+            min-height: 100vh;
+            transition: padding 0.3s ease;
+        }
+
+        body.fullscreen .main-content {
+            padding: 0;
+            min-height: 100vh;
+            height: 100vh;
+        }
+
+        /* Player Central */
+        .player {
+            background: rgba(26, 26, 26, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 48px;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            animation: fadeInUp 0.6s ease-out;
+            position: relative;
+            z-index: 3;
+            transition: all 0.3s ease;
+        }
+
+        body.fullscreen .player {
+            background: rgba(26, 26, 26, 0.5);
+            border: none;
+            border-radius: 0;
+            padding: 20px;
+            max-width: none;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .album-art {
+            width: 240px;
+            height: 240px;
+            border-radius: 16px;
+            margin: 0 auto 32px;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-green));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 80px;
+            color: rgba(255, 255, 255, 0.3);
+            position: relative;
+            box-shadow: 0 0 40px rgba(124, 58, 237, 0.3);
+            overflow: hidden;
+            animation: spin 20s linear infinite;
+            transition: all 0.3s ease;
+        }
+
+        body.fullscreen .album-art {
+            width: 300px;
+            height: 300px;
+            font-size: 100px;
+            box-shadow: 0 0 60px rgba(124, 58, 237, 0.5);
+        }
+
+        @keyframes spin {
+            from {
+                transform: rotate(0deg);
+            }
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .album-art.paused {
+            animation-play-state: paused;
+        }
+
+        .album-art img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .song-info {
+            margin-bottom: 32px;
+            min-height: 80px;
+        }
+
+        .song-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            animation: fadeIn 0.5s ease;
+        }
+
+        body.fullscreen .song-title {
+            font-size: 32px;
+        }
+
+        .song-artist {
+            font-size: 14px;
+            color: var(--text-secondary);
+            animation: fadeIn 0.5s ease 0.1s both;
+        }
+
+        body.fullscreen .song-artist {
+            font-size: 18px;
+        }
+
+        /* Controles de Reprodução */
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+
+        body.fullscreen .controls {
+            gap: 40px;
+        }
+
+        .control-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: 2px solid var(--accent-purple);
+            background: transparent;
+            color: var(--accent-purple);
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all var(--transition-speed) ease;
+            position: relative;
+        }
+
+        body.fullscreen .control-btn {
+            width: 60px;
+            height: 60px;
+            font-size: 24px;
+        }
+
+        .control-btn:hover {
+            background: var(--accent-purple);
+            color: var(--text-primary);
+            box-shadow: 0 0 16px rgba(124, 58, 237, 0.5);
+            transform: scale(1.1);
+        }
+
+        .control-btn.play-btn {
+            width: 64px;
+            height: 64px;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-green));
+            border: none;
+            font-size: 24px;
+            color: var(--text-primary);
+            box-shadow: 0 0 24px rgba(124, 58, 237, 0.4);
+        }
+
+        body.fullscreen .control-btn.play-btn {
+            width: 80px;
+            height: 80px;
+            font-size: 32px;
+            box-shadow: 0 0 40px rgba(124, 58, 237, 0.6);
+        }
+
+        .control-btn.play-btn:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 32px rgba(124, 58, 237, 0.6);
+        }
+
+        body.fullscreen .control-btn.play-btn:hover {
+            box-shadow: 0 0 50px rgba(124, 58, 237, 0.8);
+        }
+
+        /* Barra de Progresso */
+        .progress-container {
+            margin-bottom: 24px;
+            width: 100%;
+        }
+
+        body.fullscreen .progress-container {
+            max-width: 600px;
+            margin: 24px auto;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: var(--tertiary-dark);
+            border-radius: 3px;
+            cursor: pointer;
+            position: relative;
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+
+        body.fullscreen .progress-bar {
+            height: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-purple), var(--accent-green));
+            border-radius: 3px;
+            width: 0%;
+            position: relative;
+            box-shadow: 0 0 12px rgba(124, 58, 237, 0.6);
+            transition: width 0.1s linear;
+        }
+
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            right: -4px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 12px;
+            height: 12px;
+            background: var(--neon-green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--neon-green);
+        }
+
+        body.fullscreen .progress-fill::after {
+            width: 16px;
+            height: 16px;
+            right: -6px;
+        }
+
+        .time-display {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        body.fullscreen .time-display {
+            font-size: 14px;
+        }
+
+        /* Botão Adicionar Músicas */
+        .add-music-btn {
+            padding: 14px 28px;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-green));
+            border: none;
+            border-radius: 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all var(--transition-speed) ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 0 20px rgba(124, 58, 237, 0.3);
+            margin-top: 24px;
+        }
+
+        body.fullscreen .add-music-btn {
+            display: none;
+        }
+
+        .add-music-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.4);
+        }
+
+        .add-music-btn:active {
+            transform: translateY(0);
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* Lista de Músicas */
+        .playlist-content {
+            margin-top: 24px;
+            max-height: 300px;
+            overflow-y: auto;
+            border-top: 1px solid var(--border-color);
+            padding-top: 24px;
+        }
+
+        body.fullscreen .playlist-content {
+            display: none;
+        }
+
+        .music-item {
+            padding: 12px 16px;
+            border-radius: 8px;
+            background: var(--tertiary-dark);
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all var(--transition-speed) ease;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            border: 1px solid transparent;
+        }
+
+        .music-item:hover {
+            background: rgba(124, 58, 237, 0.2);
+            border: 1px solid var(--accent-purple);
+            transform: translateX(4px);
+        }
+
+        .music-item.active {
+            background: var(--accent-purple);
+            border: 1px solid var(--neon-green);
+            box-shadow: inset 0 0 12px rgba(7, 255, 136, 0.2);
+        }
+
+        .music-item-info {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .music-item-name {
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-item-duration {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .remove-music-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 14px;
+            transition: color var(--transition-speed);
+            margin-left: 12px;
+        }
+
+        .remove-music-btn:hover {
+            color: #ff4444;
+        }
+
+        /* Modal para Nova Playlist */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--secondary-dark);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 32px;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 24px;
+        }
+
+        .modal-input {
+            width: 100%;
+            padding: 12px 16px;
+            background: var(--tertiary-dark);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 14px;
+            margin-bottom: 24px;
+            transition: all var(--transition-speed);
+            font-family: 'Poppins', sans-serif;
+        }
+
+        .modal-input:focus {
+            outline: none;
+            border-color: var(--accent-purple);
+            box-shadow: 0 0 12px rgba(124, 58, 237, 0.3);
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 12px;
+        }
+
+        .modal-btn {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all var(--transition-speed);
+            font-family: 'Poppins', sans-serif;
+            color: var(--text-primary);
+        }
+
+        .modal-btn:hover {
+            border-color: var(--accent-purple);
+            color: var(--accent-purple);
+        }
+
+        .modal-btn.confirm {
+            background: var(--accent-purple);
+            border: none;
+            color: var(--text-primary);
+        }
+
+        .modal-btn.confirm:hover {
+            box-shadow: 0 0 16px rgba(124, 58, 237, 0.5);
+        }
+
+        /* Modal de Aviso - APARECE IMEDIATAMENTE */
+        .warning-modal {
+            display: flex;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.4s ease;
+            backdrop-filter: blur(5px);
+        }
+
+        .warning-modal.hidden {
+            display: none;
+        }
+
+        .warning-content {
+            background: linear-gradient(135deg, var(--secondary-dark), var(--tertiary-dark));
+            border: 2px solid var(--accent-purple);
+            border-radius: 20px;
+            padding: 40px;
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(124, 58, 237, 0.6), inset 0 0 20px rgba(124, 58, 237, 0.1);
+            animation: slideUpScale 0.5s ease;
+            position: relative;
+        }
+
+        @keyframes slideUpScale {
+            from {
+                transform: translateY(30px) scale(0.95);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .warning-close {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: var(--neon-green);
+            cursor: pointer;
+            font-size: 28px;
+            transition: all var(--transition-speed);
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+
+        .warning-close:hover {
+            background: rgba(124, 58, 237, 0.2);
+            transform: rotate(90deg) scale(1.1);
+        }
+
+        .warning-icon {
+            font-size: 48px;
+            margin-bottom: 20px;
+            color: var(--accent-purple);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.1);
+            }
+        }
+
+        .warning-title {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            color: var(--accent-purple);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .warning-text {
+            font-size: 16px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+        }
+
+        .warning-creator {
+            font-size: 14px;
+            margin-top: 24px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        .warning-creator-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent-green);
+            margin-top: 8px;
+        }
+
+        /* Modal para Video Flutuante */
+        .video-modal {
+            display: none;
+            position: fixed;
+            bottom: 100px;
+            right: 30px;
+            width: 280px;
+            background: var(--secondary-dark);
+            border: 2px solid var(--accent-green);
+            border-radius: 16px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            z-index: 60;
+            animation: slideUpFloat 0.3s ease;
+        }
+
+        .video-modal.active {
+            display: block;
+        }
+
+        @keyframes slideUpFloat {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .video-modal-close {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: none;
+            border: none;
+            color: var(--accent-green);
+            cursor: pointer;
+            font-size: 16px;
+            transition: transform var(--transition-speed);
+        }
+
+        .video-modal-close:hover {
+            transform: rotate(90deg);
+        }
+
+        .video-modal h3 {
+            font-size: 14px;
+            margin-bottom: 15px;
+            color: var(--accent-green);
+            margin-top: 5px;
+        }
+
+        .video-input-btn {
+            padding: 10px 16px;
+            background: var(--accent-green);
+            border: none;
+            border-radius: 8px;
+            color: var(--primary-dark);
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all var(--transition-speed);
+            width: 100%;
+        }
+
+        .video-input-btn:hover {
+            background: var(--neon-green);
+            transform: scale(1.05);
+        }
+
+        #videoFileInput {
+            display: none;
+        }
+
+        .video-status {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 12px;
+        }
+
+        /* Responsividade */
+        @media (max-width: 1024px) {
+            .sidebar {
+                width: 240px;
+                padding: 16px 12px;
+            }
+
+            .logo {
+                font-size: 24px;
+                margin-bottom: 24px;
+            }
+
+            .player {
+                padding: 32px;
+                max-width: 450px;
+            }
+
+            .album-art {
+                width: 180px;
+                height: 180px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .app-container {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+                max-height: 120px;
+                padding: 12px;
+                flex-direction: row;
+                align-items: center;
+                flex-shrink: 0;
+                position: fixed;
+                top: 0;
+                left: 0;
+                z-index: 100;
+            }
+
+            .sidebar.hidden {
+                transform: translateX(-100%);
+            }
+
+            .toggle-sidebar-btn {
+                top: 20px;
+                left: 20px;
+            }
+
+            .logo {
+                font-size: 20px;
+                margin-bottom: 0;
+            }
+
+            .playlists-section {
+                flex: 1;
+                margin-left: 24px;
+                display: flex;
+                gap: 12px;
+                overflow-x: auto;
+            }
+
+            .playlists-title {
+                display: none;
+            }
+
+            .playlist-list {
+                flex-direction: row;
+                max-height: none;
+                overflow-x: auto;
+                overflow-y: hidden;
+            }
+
+            .playlist-item {
+                white-space: nowrap;
+            }
+
+            .main-content {
+                padding: 24px;
+                min-height: auto;
+                margin-top: 0;
+            }
+
+            .player {
+                padding: 24px;
+                max-width: 100%;
+            }
+
+            .album-art {
+                width: 120px;
+                height: 120px;
+            }
+
+            .song-title {
+                font-size: 18px;
+            }
+
+            .video-modal {
+                bottom: 80px;
+                right: 15px;
+                width: 240px;
+            }
+
+            .floating-video-btn {
+                bottom: 20px;
+                right: 20px;
+                width: 45px;
+                height: 45px;
+                font-size: 18px;
+            }
+
+            .warning-content {
+                padding: 30px;
+                border-radius: 16px;
+            }
+
+            .warning-title {
+                font-size: 22px;
+            }
+
+            .warning-text {
+                font-size: 14px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .sidebar {
+                max-height: 100px;
+            }
+
+            .main-content {
+                padding: 16px;
+            }
+
+            .player {
+                padding: 16px;
+            }
+
+            .album-art {
+                width: 100px;
+                height: 100px;
+                margin-bottom: 16px;
+            }
+
+            .controls {
+                gap: 16px;
+            }
+
+            .control-btn {
+                width: 40px;
+                height: 40px;
+                font-size: 16px;
+            }
+
+            .control-btn.play-btn {
+                width: 56px;
+                height: 56px;
+                font-size: 20px;
+            }
+
+            .song-title {
+                font-size: 16px;
+            }
+
+            .video-modal {
+                width: 200px;
+                bottom: 70px;
+                right: 10px;
+                padding: 15px;
+            }
+
+            .warning-content {
+                padding: 20px;
+                width: 95%;
+            }
+
+            .warning-title {
+                font-size: 18px;
+                letter-spacing: 1px;
+            }
+
+            .warning-text {
+                font-size: 13px;
+            }
+
+            .warning-close {
+                font-size: 24px;
+            }
+        }
+
+        /* Scrollbar Customizado */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent-purple);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-green);
+        }
+
+        /* Animações de Fade */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+
+        .fade-enter {
+            animation: fadeIn 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <!-- Vídeo de Fundo -->
+    <video id="video-background" autoplay muted loop playsinline></video>
+
+    <!-- Canvas para Partículas (por cima do vídeo) -->
+    <div id="canvas-container"></div>
+
+    <!-- Modal de Aviso - APARECE IMEDIATAMENTE -->
+    <div class="warning-modal" id="warningModal">
+        <div class="warning-content">
+            <button class="warning-close" id="closeWarning">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="warning-icon">
+                <i class="fas fa-exclamation-circle"></i>
+            </div>
+            <div class="warning-title">⚠️ ATENÇÃO ⚠️</div>
+            <div class="warning-text">
+                <strong>ESTE APLICATIVO É DE USO PESSOAL!!!</strong>
+                <br><br>
+                Criado unicamente e exclusivamente por mim, apenas quem tem acesso é meu brother e meu professor!
+            </div>
+            <div class="warning-creator">
+                <strong>Feito por</strong>
+                <div class="warning-creator-name">Wanderson</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botão Toggle Sidebar -->
+    <button class="toggle-sidebar-btn" id="toggleSidebarBtn" title="Esconder/Mostrar Playlists">
+        <i class="fas fa-bars"></i>
+    </button>
+
+    <!-- Botão Fullscreen -->
+    <button class="fullscreen-btn" id="fullscreenBtn" title="Modo Tela Cheia (ESC para sair)">
+        <i class="fas fa-expand"></i>
+    </button>
+
+    <!-- Botão Flutuante para Video -->
+    <button class="floating-video-btn" id="floatingVideoBtn" title="Adicionar Vídeo de Fundo">
+        <i class="fas fa-video"></i>
+    </button>
+
+    <!-- Modal Flutuante de Video -->
+    <div class="video-modal" id="videoModal">
+        <button class="video-modal-close" id="closeVideoModal">
+            <i class="fas fa-times"></i>
+        </button>
+        <h3>Vídeo de Fundo</h3>
+        <button class="video-input-btn" id="addVideoBtn">
+            <i class="fas fa-plus"></i> Selecionar MP4
+        </button>
+        <div class="video-status" id="videoStatus">Nenhum vídeo carregado</div>
+        <input type="file" id="videoFileInput" accept="video/mp4">
+    </div>
+    
+    <div class="app-container">
+        <!-- Barra Lateral -->
+        <div class="sidebar" id="sidebar">
+            <div class="logo">
+                <i class="fas fa-music"></i>
+                MyVibe
+            </div>
+            
+            <div class="playlists-section">
+                <div class="playlists-title">Playlists</div>
+                <div class="playlist-list" id="playlistList">
+                    <div class="playlist-item active">Favoritas</div>
+                </div>
+                <button class="add-playlist-btn" id="addPlaylistBtn">
+                    <i class="fas fa-plus"></i>
+                    Nova
+                </button>
+            </div>
+        </div>
+
+        <!-- Conteúdo Principal -->
+        <div class="main-content">
+            <div class="player">
+                <!-- Capa do Álbum -->
+                <div class="album-art" id="albumArt">
+                    <i class="fas fa-music"></i>
+                </div>
+
+                <!-- Informações da Música -->
+                <div class="song-info">
+                    <div class="song-title" id="songTitle">Nenhuma música selecionada</div>
+                    <div class="song-artist" id="songArtist">Carregue uma música para começar</div>
+                </div>
+
+                <!-- Barra de Progresso -->
+                <div class="progress-container">
+                    <div class="progress-bar" id="progressBar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="time-display">
+                        <span id="currentTime">0:00</span>
+                        <span id="duration">0:00</span>
+                    </div>
+                </div>
+
+                <!-- Controles de Reprodução -->
+                <div class="controls">
+                    <button class="control-btn" id="prevBtn" title="Anterior">
+                        <i class="fas fa-step-backward"></i>
+                    </button>
+                    <button class="control-btn play-btn" id="playBtn" title="Play/Pause">
+                        <i class="fas fa-play"></i>
+                    </button>
+                    <button class="control-btn" id="nextBtn" title="Próximo">
+                        <i class="fas fa-step-forward"></i>
+                    </button>
+                </div>
+
+                <!-- Botão Adicionar Músicas -->
+                <button class="add-music-btn" id="addMusicBtn">
+                    <i class="fas fa-plus"></i>
+                    Adicionar Músicas
+                </button>
+
+                <!-- Input de Arquivo -->
+                <input type="file" id="fileInput" multiple accept="audio/*">
+
+                <!-- Lista de Músicas Carregadas -->
+                <div class="playlist-content" id="playlistContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Nova Playlist -->
+    <div class="modal" id="playlistModal">
+        <div class="modal-content">
+            <div class="modal-title">Criar Nova Playlist</div>
+            <input type="text" class="modal-input" id="playlistNameInput" placeholder="Nome da playlist...">
+            <div class="modal-buttons">
+                <button class="modal-btn" id="cancelBtn">Cancelar</button>
+                <button class="modal-btn confirm" id="confirmBtn">Criar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Modal de Aviso - Fechar ao clicar X
+        const warningModal = document.getElementById('warningModal');
+        const closeWarningBtn = document.getElementById('closeWarning');
+
+        closeWarningBtn.addEventListener('click', () => {
+            warningModal.classList.add('hidden');
+        });
+
+        // Fullscreen Function
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const body = document.body;
+
+        fullscreenBtn.addEventListener('click', () => {
+            const element = document.documentElement;
+            
+            if (!document.fullscreenElement) {
+                if (element.requestFullscreen) {
+                    element.requestFullscreen();
+                } else if (element.mozRequestFullScreen) {
+                    element.mozRequestFullScreen();
+                } else if (element.webkitRequestFullscreen) {
+                    element.webkitRequestFullscreen();
+                } else if (element.msRequestFullscreen) {
+                    element.msRequestFullscreen();
+                }
+                
+                body.classList.add('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-compress"></i>';
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                } else if (document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                }
+                
+                body.classList.remove('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+            }
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+            if (!document.fullscreenElement) {
+                body.classList.remove('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+            }
+        });
+
+        document.addEventListener('mozfullscreenchange', () => {
+            if (!document.mozFullScreenElement) {
+                body.classList.remove('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+            }
+        });
+
+        document.addEventListener('webkitfullscreenchange', () => {
+            if (!document.webkitFullscreenElement) {
+                body.classList.remove('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+            }
+        });
+
+        document.addEventListener('msfullscreenchange', () => {
+            if (!document.msFullscreenElement) {
+                body.classList.remove('fullscreen');
+                fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+            }
+        });
+
+        // Toggle Sidebar
+        const toggleBtn = document.getElementById('toggleSidebarBtn');
+        const sidebar = document.getElementById('sidebar');
+
+        toggleBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('hidden');
+            
+            const isHidden = sidebar.classList.contains('hidden');
+            localStorage.setItem('myvibeSidebarHidden', isHidden);
+
+            if (isHidden) {
+                toggleBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            } else {
+                toggleBtn.innerHTML = '<i class="fas fa-bars"></i>';
+            }
+        });
+
+        window.addEventListener('load', () => {
+            const isHidden = localStorage.getItem('myvibeSidebarHidden') === 'true';
+            if (isHidden) {
+                sidebar.classList.add('hidden');
+                toggleBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            }
+        });
+
+        // Toggle Video Modal
+        const floatingVideoBtn = document.getElementById('floatingVideoBtn');
+        const videoModal = document.getElementById('videoModal');
+        const closeVideoModal = document.getElementById('closeVideoModal');
+
+        floatingVideoBtn.addEventListener('click', () => {
+            videoModal.classList.toggle('active');
+        });
+
+        closeVideoModal.addEventListener('click', () => {
+            videoModal.classList.remove('active');
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!videoModal.contains(e.target) && e.target !== floatingVideoBtn) {
+                videoModal.classList.remove('active');
+            }
+        });
+    </script>
+
+    <script src="app.js"></script>
+    <script src="particles.js"></script>
+</body>
+</html>
